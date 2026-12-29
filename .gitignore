@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 bot.db
 *.png
+state.pickle
+.env
+.venv/
