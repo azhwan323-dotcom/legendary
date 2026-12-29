@@ -6,12 +6,12 @@ def D(val) -> Decimal:
     return Decimal(str(val))
 
 
-# پک‌های خرید امتیاز
+# هر ۱۰ امتیاز = ۲۰,۰۰۰ تومان
 POINT_PACKS = {
-    "pack_5": {"points": 5, "price": "۲۰,۰۰۰ تومان"},
-    "pack_10": {"points": 10, "price": "۴۰,۰۰۰ تومان"},
-    "pack_20": {"points": 20, "price": "۸۰,۰۰۰ تومان"},
-    "pack_30": {"points": 30, "price": "۱۲۰,۰۰۰ تومان"},
+    "pack_10": {"points": 10, "price": "۲۰,۰۰۰ تومان"},
+    "pack_20": {"points": 20, "price": "۴۰,۰۰۰ تومان"},
+    "pack_30": {"points": 30, "price": "۶۰,۰۰۰ تومان"},
+    "pack_40": {"points": 40, "price": "۸۰,۰۰۰ تومان"},
 }
 
 # سرویس‌های ممبر گروه (نرخ پایه برای حداقل تعداد)
