@@ -172,6 +172,17 @@ class BotTest(unittest.IsolatedAsyncioTestCase):
         await self.send(ADMIN, "10")  # مرحله تمام شده، دوباره اضافه نمی‌شود
         self.assertEqual(self.points(5), "10")
 
+    async def test_detailed_user_report(self):
+        await self.send(5, "/start")
+        await self.send(6, "/start ref_5")
+        await self.press(5, "adm:users")  # کاربر عادی دسترسی ندارد
+        self.assertNotIn("sendDocument", [n for n, _ in self.tg.calls])
+        await self.press(ADMIN, "adm:users")
+        sent = dict(self.tg.calls)
+        self.assertIn("کل کاربران: 2", sent["sendMessage"]["text"])
+        self.assertIn("جدید در ۲۴ ساعت: 2", sent["sendMessage"]["text"])
+        self.assertIn("sendDocument", sent)
+
     async def test_non_member_is_locked_out(self):
         self.tg.joined = False
         for text in ("/start", bot.BTN_POINTS, bot.BTN_GROUP):
