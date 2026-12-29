@@ -1,5 +1,7 @@
 """ربات فروش خدمات تلگرام با سیستم امتیاز. راهنما در README.md"""
 import asyncio
+import csv
+import io
 import logging
 import os
 import re
@@ -457,7 +459,7 @@ async def submit_order(q, context):
 
 # ================= پنل ادمین =================
 ADMIN_KB = kb(
-    [("📊 آمار", "adm:stats")],
+    [("📊 آمار", "adm:stats"), ("👥 آمار دقیق کاربران", "adm:users")],
     [("📥 سفارش‌های باز", "adm:orders"), ("🧾 فیش‌های باز", "adm:topups")],
     [("➕ اضافه کردن امتیاز کاربر", "adm:give")],
     [("📢 پیام همگانی", "adm:broadcast")],
@@ -538,6 +540,49 @@ async def broadcast(context, from_chat: int, message_id: int):
     await safe_send(context, ADMIN_ID, f"📢 ارسال تمام شد. موفق: {sent} | ناموفق: {failed}")
 
 
+def users_csv(users) -> bytes:
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["آیدی", "نام کاربری", "نام", "موجودی", "کسب‌شده", "مصرف‌شده", "دعوت", "سفارش", "تاریخ عضویت (UTC)"])
+    for u in users:
+        # جلوگیری از اجرای فرمول هنگام باز کردن در اکسل
+        name, username = (
+            "'" + v if v.startswith(("=", "+", "-", "@")) else v
+            for v in (u["full_name"] or "", u["username"] or "")
+        )
+        writer.writerow(
+            [u["user_id"], username, name, u["points"], u["earned_points"], u["spent_points"],
+             u["referrals"], u["orders"], u["joined_at"] or ""]
+        )
+    return out.getvalue().encode("utf-8-sig")
+
+
+async def send_user_report(q):
+    r = db.user_report()
+    top = "\n".join(
+        f"{i}. {escape((u['full_name'] or '-')[:30])} (<code>{u['user_id']}</code>): {u['points']}"
+        for i, u in enumerate(r["top"], 1)
+    )
+    await q.message.reply_text(
+        "👥 <b>آمار دقیق کاربران</b>\n"
+        f"• کل کاربران: {r['total']}\n"
+        f"• جدید در ۲۴ ساعت: {r['day']} | ۷ روز: {r['week']} | ۳۰ روز: {r['month']}\n"
+        f"• خریدار امتیاز: {r['buyers']}\n"
+        f"• دارای سفارش: {r['orderers']}\n"
+        f"• دعوت‌کننده: {r['inviters']} (مجموع دعوت موفق: {r['invited']})\n\n"
+        "💎 <b>امتیازها</b>\n"
+        f"• موجودی کل کاربران: {fmt_pts(r['balance'])}\n"
+        f"• مصرف‌شده: {fmt_pts(r['spent'])}\n"
+        f"• فروخته‌شده: {fmt_pts(r['sold'])}\n\n"
+        "📦 <b>سفارش‌ها</b>\n" + "\n".join(f"• {s}: {n}" for s, n in r["statuses"].items())
+        + (f"\n\n🏆 <b>بیشترین موجودی</b>\n{top}" if top else "")
+    )
+    if r["users"]:
+        await q.message.reply_document(
+            users_csv(r["users"]), filename="users.csv", caption="📄 لیست کامل کاربران"
+        )
+
+
 async def admin_action(q, context, action: str):
     if action == "stats":
         s = db.stats()
@@ -545,6 +590,8 @@ async def admin_action(q, context, action: str):
             f"📊 کاربران: {s['users']}\nکل سفارش‌ها: {s['orders']}\n"
             f"سفارش باز: {s['pending_orders']}\nفیش باز: {s['pending_topups']}"
         )
+    elif action == "users":
+        await send_user_report(q)
     elif action == "orders":
         rows = db.pending("orders")
         if not rows:

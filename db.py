@@ -45,8 +45,11 @@ def init_db():
                 user_id INTEGER PRIMARY KEY, username TEXT, full_name TEXT,
                 points TEXT DEFAULT '0', earned_points TEXT DEFAULT '0',
                 spent_points TEXT DEFAULT '0', referrals INTEGER DEFAULT 0,
-                referred_by INTEGER DEFAULT 0, ref_rewarded INTEGER DEFAULT 0)"""
+                referred_by INTEGER DEFAULT 0, ref_rewarded INTEGER DEFAULT 0, joined_at TIMESTAMP)"""
         )
+        # کاربران قبلی تاریخ عضویت ندارند (NULL)
+        if "joined_at" not in [r["name"] for r in c.execute("PRAGMA table_info(users)")]:
+            c.execute("ALTER TABLE users ADD COLUMN joined_at TIMESTAMP")
         # دیتابیس نسخه قبلی: پاداش دعوت‌های قدیمی قبلاً پرداخت شده است
         if "ref_rewarded" not in [r["name"] for r in c.execute("PRAGMA table_info(users)")]:
             c.execute("ALTER TABLE users ADD COLUMN ref_rewarded INTEGER DEFAULT 0")
@@ -92,7 +95,8 @@ def ensure_user(user, referrer_id: int = 0):
             "SELECT 1 FROM users WHERE user_id = ?", (referrer_id,)
         ).fetchone()
         c.execute(
-            "INSERT INTO users (user_id, username, full_name, referred_by) VALUES (?, ?, ?, ?)",
+            "INSERT INTO users (user_id, username, full_name, referred_by, joined_at) "
+            "VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
             (user.id, user.username or "", user.full_name or "", referrer_id if valid else 0),
         )
 
@@ -219,3 +223,36 @@ def stats() -> dict:
             "pending_orders": one("SELECT COUNT(*) FROM orders WHERE status = ?", PENDING),
             "pending_topups": one("SELECT COUNT(*) FROM topups WHERE status = ?", PENDING),
         }
+
+
+def user_report() -> dict:
+    """آمار دقیق کاربران به همراه لیست کامل آن‌ها."""
+    with connect() as c:
+        users = c.execute(
+            """SELECT u.*, COUNT(o.id) AS orders FROM users u
+               LEFT JOIN orders o ON o.user_id = u.user_id
+               GROUP BY u.user_id ORDER BY u.rowid"""
+        ).fetchall()
+        count = lambda sql, *a: c.execute(sql, a).fetchone()[0]
+        since = "SELECT COUNT(*) FROM users WHERE joined_at >= datetime('now', ?)"
+        report = {
+            "users": users,
+            "total": len(users),
+            "day": count(since, "-1 day"),
+            "week": count(since, "-7 days"),
+            "month": count(since, "-30 days"),
+            "buyers": count("SELECT COUNT(DISTINCT user_id) FROM topups WHERE status = ?", DONE),
+            "orderers": sum(1 for u in users if u["orders"]),
+            "inviters": sum(1 for u in users if u["referrals"]),
+            "invited": sum(u["referrals"] for u in users),
+            "balance": sum((D(u["points"]) for u in users), D(0)),
+            "spent": sum((D(u["spent_points"]) for u in users), D(0)),
+            "sold": sum(
+                (D(r["points"]) for r in c.execute("SELECT points FROM topups WHERE status = ?", (DONE,))), D(0)
+            ),
+            "statuses": {
+                s: count("SELECT COUNT(*) FROM orders WHERE status = ?", s) for s in (PENDING, DONE, REJECTED)
+            },
+        }
+    report["top"] = sorted(users, key=lambda u: D(u["points"]), reverse=True)[:10]
+    return report
