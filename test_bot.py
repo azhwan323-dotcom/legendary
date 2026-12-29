@@ -101,12 +101,12 @@ class BotTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_photo_receipt_credits_only_once(self):
         await self.send(5, "/start")
-        await self.press(5, "buy:pack_5")
+        await self.press(5, "buy:pack_10")
         await self.send(5, photo=[{"file_id": "a", "file_unique_id": "a", "width": 1, "height": 1}])
         await self.press(ADMIN, "ok:t:1")
         await self.press(ADMIN, "ok:t:1")
         await self.press(ADMIN, "no:t:1")
-        self.assertEqual(self.points(5), "5")
+        self.assertEqual(self.points(5), "10")
 
     async def test_text_support_reaches_admin_and_reply_returns(self):
         await self.send(5, bot.BTN_SUPPORT)

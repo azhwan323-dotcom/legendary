@@ -337,7 +337,14 @@ async def receive_receipt(update: Update, context):
         await msg.reply_text("⚠️ عکس فیش، فایل آن یا کد پیگیری را بفرست.")
         return
     user = update.effective_user
-    pack = POINT_PACKS[context.user_data["pack"]]
+    pack = POINT_PACKS.get(context.user_data["pack"])
+    if not pack:  # پکی که بعد از تغییر لیست قیمت حذف شده
+        reset(context)
+        await msg.reply_text(
+            "⚠️ لیست قیمت تغییر کرده. از «💎 امتیاز من» دوباره پک را انتخاب کن. اگر واریز کرده‌ای به پشتیبانی پیام بده.",
+            reply_markup=MAIN_MENU,
+        )
+        return
     topup_id = db.create_topup(
         user.id, pack["points"], pack["price"], msg.text or msg.caption or "", msg.chat_id, msg.message_id
     )
