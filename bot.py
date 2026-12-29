@@ -278,6 +278,8 @@ async def on_message(update: Update, context):
     mode = context.user_data.get("mode")
     if user.id == ADMIN_ID and mode == "admin_reply":
         await admin_send_reply(update, context)
+    elif user.id == ADMIN_ID and mode in ("give_id", "give_amount"):
+        await admin_give_step(update, context, text)
     elif user.id == ADMIN_ID and mode == "broadcast":
         context.user_data["broadcast_msg"] = msg.message_id
         context.user_data["mode"] = None
@@ -450,6 +452,7 @@ async def submit_order(q, context):
 ADMIN_KB = kb(
     [("📊 آمار", "adm:stats")],
     [("📥 سفارش‌های باز", "adm:orders"), ("🧾 فیش‌های باز", "adm:topups")],
+    [("➕ اضافه کردن امتیاز کاربر", "adm:give")],
     [("📢 پیام همگانی", "adm:broadcast")],
 )
 
@@ -474,6 +477,39 @@ async def give_cmd(update: Update, context):
         return
     await update.message.reply_text("✅ انجام شد.")
     await safe_send(context, uid, f"💎 موجودی تو {fmt_pts(amount)} امتیاز تغییر کرد.")
+
+
+async def admin_give_step(update: Update, context, text: str):
+    """دو مرحله: اول آیدی عددی کاربر، بعد مقدار امتیاز."""
+    msg = update.message
+    if context.user_data["mode"] == "give_id":
+        if not (text.isdecimal() and len(text) <= 15) or not db.get_user(int(text)):
+            await msg.reply_text("⚠️ کاربری با این آیدی پیدا نشد. کاربر باید یک بار ربات را استارت کرده باشد. دوباره بفرست:")
+            return
+        context.user_data.update(mode="give_amount", give_to=int(text))
+        row = db.get_user(int(text))
+        await msg.reply_text(
+            f"👤 {escape(row['full_name'] or '')} | موجودی: <code>{row['points']}</code>\n"
+            "🔢 چند امتیاز اضافه شود؟"
+        )
+        return
+    try:
+        amount = D(text)
+        if not amount.is_finite() or not D("0.01") <= amount <= 100000:
+            raise ValueError
+        amount = D(fmt_pts(amount))
+    except (ValueError, ArithmeticError):
+        await msg.reply_text("⚠️ یک عدد مثبت بفرست (حداکثر 100000).")
+        return
+    uid = context.user_data["give_to"]
+    reset(context)
+    db.give_points(uid, amount)
+    await msg.reply_text(
+        f"✅ {fmt_pts(amount)} امتیاز به <code>{uid}</code> اضافه شد. "
+        f"موجودی جدید: <code>{db.get_user(uid)['points']}</code>",
+        reply_markup=MAIN_MENU,
+    )
+    await safe_send(context, uid, f"💎 {fmt_pts(amount)} امتیاز به حسابت اضافه شد.")
 
 
 async def broadcast(context, from_chat: int, message_id: int):
@@ -523,6 +559,10 @@ async def admin_action(q, context, action: str):
                 context, r["id"], r["user_id"], r["points"], r["price"],
                 r["receipt_chat_id"], r["receipt_message_id"],
             )
+    elif action == "give":
+        reset(context)
+        context.user_data["mode"] = "give_id"
+        await q.message.reply_text("🆔 آیدی عددی کاربر را بفرست:", reply_markup=CANCEL_MENU)
     elif action == "broadcast":
         context.user_data["mode"] = "broadcast"
         await q.message.reply_text("پیام همگانی را بفرست:", reply_markup=CANCEL_MENU)

@@ -161,6 +161,25 @@ class BotTest(unittest.IsolatedAsyncioTestCase):
         await self.press(6, "check_join")
         self.assertEqual(self.points(5), "1")
 
+    async def test_admin_adds_points_in_two_steps(self):
+        await self.send(5, "/start")
+        await self.press(ADMIN, "adm:give")
+        await self.send(ADMIN, "999")  # کاربر ناشناس
+        await self.send(ADMIN, "5")
+        await self.send(ADMIN, "-3")
+        await self.send(ADMIN, "abc")
+        await self.send(ADMIN, "۱۰")
+        await self.send(ADMIN, "10")  # مرحله تمام شده، دوباره اضافه نمی‌شود
+        self.assertEqual(self.points(5), "10")
+
+    async def test_non_member_is_locked_out(self):
+        self.tg.joined = False
+        for text in ("/start", bot.BTN_POINTS, bot.BTN_GROUP):
+            await self.send(5, text)
+            self.assertIn("عضو کانال", self.tg.calls[-1][1]["text"])
+        await self.press(5, "go:gm:gm_1d")
+        self.assertIn("عضو کانال", self.tg.calls[-1][1]["text"])
+
     async def test_every_screen_and_admin_panel(self):
         for text in list(bot.MENU) + [bot.BTN_CANCEL, "/help", "/cancel", "hello"]:
             await self.send(5, text)
