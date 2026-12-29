@@ -6,12 +6,11 @@ def D(val) -> Decimal:
     return Decimal(str(val))
 
 
-# هر ۱۰ امتیاز = ۲۰,۰۰۰ تومان
+# هر ۵ امتیاز = ۱۸,۰۰۰ تومان (پک‌ها ۵ تا ۵ تا، تا ۵۰ امتیاز)
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 POINT_PACKS = {
-    "pack_10": {"points": 10, "price": "۲۰,۰۰۰ تومان"},
-    "pack_20": {"points": 20, "price": "۴۰,۰۰۰ تومان"},
-    "pack_30": {"points": 30, "price": "۶۰,۰۰۰ تومان"},
-    "pack_40": {"points": 40, "price": "۸۰,۰۰۰ تومان"},
+    f"pack_{n}": {"points": n, "price": f"{n // 5 * 18000:,} تومان".translate(_FA_DIGITS)}
+    for n in range(5, 51, 5)
 }
 
 # سرویس‌های ممبر گروه (نرخ پایه برای حداقل تعداد)
